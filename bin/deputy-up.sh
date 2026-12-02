@@ -31,11 +31,23 @@ while [ $# -gt 0 ]; do
 done
 cd "$PROJECT"
 
-# PATH 에 설치돼 있으면 그걸 쓰고, 아니면 이 스크립트 옆의 것을 쓴다
+# 실제로 실행되는 Python 을 고른다. Windows 작업 스케줄러 환경에서는 python3 가 Microsoft Store
+# 스텁(WindowsApps\python3)으로 잡히는데, 스텁은 "Python" 만 찍고 실패한다. 그래서 이름만 보지
+# 않고 한 번 돌려 본다. DEPUTY_PYTHON(deputy schedule/watch 가 넘김)이 있으면 그것부터.
+PY=()
+for c in "${DEPUTY_PYTHON:-}" python3 python py; do
+  [ -n "$c" ] || continue
+  if [ "$c" = py ]; then set -- py -3; else set -- "$c"; fi
+  if "$@" -c 'import sys' >/dev/null 2>&1; then PY=("$@"); break; fi
+done
+[ ${#PY[@]} -gt 0 ] || { echo "deputy-up: 실행되는 Python 을 찾지 못했습니다. DEPUTY_PYTHON 에 python.exe 경로를 넣으세요."; exit 1; }
+
+# PATH 에 설치돼 있으면 그걸 쓰고, 아니면 이 스크립트 옆의 것을 고른 Python 으로 돌린다
+# (옆의 것은 #!/usr/bin/env python3 이라 직접 부르면 위의 스텁에 걸린다)
 if command -v deputy >/dev/null 2>&1; then
-  DEPUTY="$(command -v deputy)"
+  DEPUTY=("$(command -v deputy)")
 else
-  DEPUTY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/deputy"
+  DEPUTY=("${PY[@]}" "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/deputy")
 fi
 CFG=".deputy/deputy.json"
 
@@ -48,7 +60,7 @@ fi
 
 if [ -z "${QUIET:-}" ]; then
 echo "=== 1/4 점검 ==="
-if ! "$DEPUTY" doctor; then
+if ! "${DEPUTY[@]}" doctor; then
   echo
   echo "차단 항목이 있습니다. 고친 뒤 다시 실행하세요."
   echo "(그래도 강행하려면 DEPUTY_FORCE=1 를 붙이세요)"
@@ -69,24 +81,24 @@ else
   echo "  caffeinate 시작 (pid $!)"
 fi
 # deputy stop 이 남긴 멈춤 표시를 지운다. 지우지 않으면 deputy watch 가 되살리지 않는다.
-"$DEPUTY" stop --resume >/dev/null 2>&1 || true
+"${DEPUTY[@]}" stop --resume >/dev/null 2>&1 || true
 
 fi
 
 [ -z "${QUIET:-}" ] && { echo; echo "=== 3/4 세션 기동 ==="; }
-MEMBERS="${MEMBERS_OVERRIDE:-$(python3 -c "import json;print(' '.join(m['name'] for m in json.load(open('$CFG', encoding='utf-8'))['members']))")}"
+MEMBERS="${MEMBERS_OVERRIDE:-$("${PY[@]}" -c "import json;print(' '.join(m['name'] for m in json.load(open('$CFG', encoding='utf-8'))['members']))")}"
 
 FAILED=0
 for M in $MEMBERS; do
-  BRIEF=$(python3 -c "
+  BRIEF=$("${PY[@]}" -c "
 import json
 m=[x for x in json.load(open('$CFG', encoding='utf-8'))['members'] if x['name']=='$M'][0]
 print(m.get('brief','') or '(역할 미지정)')")
-  OWNS=$(python3 -c "
+  OWNS=$("${PY[@]}" -c "
 import json
 m=[x for x in json.load(open('$CFG', encoding='utf-8'))['members'] if x['name']=='$M'][0]
 print(', '.join(m.get('owns',[])) or '(담당 미지정)')")
-  ROLE=$(python3 -c "
+  ROLE=$("${PY[@]}" -c "
 import json
 m=[x for x in json.load(open('$CFG', encoding='utf-8'))['members'] if x['name']=='$M'][0]
 print(m.get('role','builder'))")

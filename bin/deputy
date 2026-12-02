@@ -2358,6 +2358,7 @@ def cmd_watch(cfg, args):
         try:
             with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as outf:
                 r = subprocess.run([bash_exe, up_for_bash, "--only", m], cwd=root,
+                                   env={**os.environ, "DEPUTY_PYTHON": sys.executable.replace(os.sep, "/")},
                                    stdout=outf, stderr=subprocess.STDOUT, timeout=180)
                 if r.returncode != 0:
                     failed.append(m)
@@ -2446,7 +2447,9 @@ def schedule_plan(root, start, stop, every, python, deputy, bash, up, folder, lo
     head = f'@echo off\r\nchcp 65001 >nul\r\ncd /d "{root}"\r\necho [%date% %time%] {{kind}} >> "{log}"\r\n'
     fwd = lambda x: x.replace("\\", "/")
     runs = {
-        "start": (start, [], f'"{bash}" "{fwd(up)}" "{fwd(root)}" >> "{log}" 2>&1\r\n'),
+        # 예약 작업의 PATH 에서는 python3 가 MS Store 스텁일 수 있다. deputy 를 돌리는 Python 을 넘긴다
+        "start": (start, [], f'set "DEPUTY_PYTHON={fwd(python)}"\r\n'
+                             f'"{bash}" "{fwd(up)}" "{fwd(root)}" >> "{log}" 2>&1\r\n'),
         "watch": (_hhmm((a + every) % 1440), ["/RI", str(every), "/DU", _hhmm(window - 2 * every)],
                   f'"{python}" "{deputy}" watch >> "{log}" 2>&1\r\n'),
         "stop": (stop, [], f'"{python}" "{deputy}" stop >> "{log}" 2>&1\r\n'),
