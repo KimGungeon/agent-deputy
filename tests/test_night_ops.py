@@ -171,6 +171,9 @@ class TestSchedule(unittest.TestCase):
         self.assertEqual(watch["args"][watch["args"].index("/DU") + 1], "09:10")
         self.assertEqual(stop["args"][stop["args"].index("/ST") + 1], "09:30")
         self.assertIn('"C:/deputy/bin/deputy-up.sh" "C:/work/repo"', start["script"])
+        # 예약 작업의 python3 는 MS Store 스텁일 수 있어 deputy 를 돌리는 Python 을 넘긴다
+        self.assertLess(start["script"].index('set "DEPUTY_PYTHON=C:/Python/python.exe"'),
+                        start["script"].index("deputy-up.sh"))
         self.assertIn("watch", watch["script"])
         self.assertIn('cd /d "C:\\work\\repo"', watch["script"])
         self.assertIn(" stop", stop["script"])
@@ -229,6 +232,12 @@ class TestUpScriptPath(unittest.TestCase):
         up = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "deputy-up.sh")
         text = open(up, encoding="utf-8").read()
         self.assertLess(text.index('PATH="$PATH:/usr/bin:/bin"'), text.index('$(dirname '))
+
+    def test_up_script_runs_python_it_checked_not_bare_python3(self):
+        up = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "deputy-up.sh")
+        code = [l for l in open(up, encoding="utf-8").read().splitlines() if not l.lstrip().startswith("#")]
+        self.assertFalse([l for l in code if "python3 -c" in l])
+        self.assertTrue(any('"${DEPUTY[@]}" doctor' in l for l in code))
 
 
 if __name__ == "__main__":
